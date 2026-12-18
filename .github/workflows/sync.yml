@@ -1,0 +1,125 @@
+name: Sync clay-odin
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Upstream branch or tag of nicbarker/clay"
+        required: true
+        default: "main"
+      dry_run:
+        description: "Verify the sync without committing"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-clay-odin
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch upstream clay-odin
+        env:
+          UPSTREAM_REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          upstream="$RUNNER_TEMP/clay"
+          rm -rf "$upstream"
+          git clone --quiet --depth 1 --filter=blob:none --sparse \
+            --branch "$UPSTREAM_REF" \
+            https://github.com/nicbarker/clay.git "$upstream"
+          git -C "$upstream" sparse-checkout set bindings/odin/clay-odin
+
+          sha="$(git -C "$upstream" rev-parse HEAD)"
+          echo "UPSTREAM_SHA=$sha" >> "$GITHUB_ENV"
+
+          upstream_tag="$(git -C "$upstream" describe --tags --exact-match HEAD 2>/dev/null || true)"
+          if [ -n "$upstream_tag" ]; then
+            mirror_tag="$upstream_tag"
+          else
+            date="$(git -C "$upstream" log -1 --format=%cs HEAD)"
+            short="$(git -C "$upstream" rev-parse --short=7 HEAD)"
+            mirror_tag="odin-${date}-${short}"
+          fi
+          echo "MIRROR_TAG=$mirror_tag" >> "$GITHUB_ENV"
+
+          find . -mindepth 1 -maxdepth 1 \
+            ! -name .git ! -name .github ! -name MIRROR.md \
+            -exec rm -rf {} +
+
+          cp -a "$upstream/bindings/odin/clay-odin/." .
+          cp "$upstream/LICENSE.md" LICENSE.md
+          {
+            printf '%s\n\n' \
+              '> Mirror of `bindings/odin/clay-odin` from nicbarker/clay. See [MIRROR.md](MIRROR.md) for sync details, tags, and licensing.'
+            git -C "$upstream" show HEAD:bindings/odin/README.md
+          } > README.md
+          printf '%s\n' "$sha" > UPSTREAM_COMMIT
+
+      - uses: laytan/setup-odin@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          release: dev-2026-12
+
+      - name: Verify bindings
+        run: |
+          set -euo pipefail
+          tmp="$RUNNER_TEMP/check"
+          rm -rf "$tmp"
+          mkdir -p "$tmp/pkg/clay-odin"
+          cp -a "$GITHUB_WORKSPACE/." "$tmp/pkg/clay-odin/"
+          rm -rf "$tmp/pkg/clay-odin/.git" "$tmp/pkg/clay-odin/.github"
+
+          cat > "$tmp/main.odin" <<'EOF'
+          package main
+
+          import clay "pkg:clay-odin"
+
+          main :: proc() {
+          	clay.BeginLayout()
+          	_ = clay.EndLayout(0)
+          }
+          EOF
+
+          (
+            cd "$tmp"
+            odin build . -collection:pkg="$tmp/pkg" -out:"$tmp/check"
+            odin check . -target:windows_amd64 -collection:pkg="$tmp/pkg"
+          )
+
+      - name: Show changes
+        run: git status --short
+
+      - name: Commit and push
+        if: ${{ !inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Already up to date at $UPSTREAM_SHA"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Sync clay-odin from nicbarker/clay@${UPSTREAM_SHA:0:12}"
+          git push
+
+      - name: Tag mirrored snapshot
+        if: ${{ !inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --tags origin "refs/tags/$MIRROR_TAG" >/dev/null 2>&1; then
+            echo "Tag $MIRROR_TAG already exists"
+            exit 0
+          fi
+          git tag "$MIRROR_TAG" HEAD
+          git push origin "refs/tags/$MIRROR_TAG"
+          echo "Tagged $MIRROR_TAG"
