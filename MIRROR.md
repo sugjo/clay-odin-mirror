@@ -15,8 +15,8 @@ A narrow mirror of the `bindings/odin/clay-odin` directory from
 ## Tags
 
 - `vX.Y` marks a snapshot synced from an official `nicbarker/clay` tag.
-- `odin-YYYY.MM.DD-<shortsha>` marks a snapshot synced from `main`, for
-  example `odin-2026.05.20-e6cc369`. Upstream tags are rare and may lack recent
+- `odin-YYYY-MM-DD-<shortsha>` marks a snapshot synced from `main`, for
+  example `odin-2026-05-20-e6cc369`. Upstream tags are rare and may lack recent
   `bindings/odin` changes, so snapshots from `main` get date-based tags.
 
 Tags are only added and never overwritten. A snapshot is tagged after the
