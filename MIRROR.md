@@ -24,9 +24,10 @@ bindings check passes and the synced state is pushed.
 
 ## Sync
 
-Run `Sync clay-odin` manually from the Actions tab. The `ref` input selects a
-branch or tag of `nicbarker/clay` (default `main`), and `dry_run` verifies the
-sync without committing or tagging.
+`Sync clay-odin` runs weekly on Monday at 06:00 UTC and can also be started
+manually from the Actions tab. The `ref` input selects a branch or tag of
+`nicbarker/clay` (default `main`), and `dry_run` verifies the sync without
+committing or tagging.
 
 The workflow copies the directory and license, adds the link to this file at
 the top of `README.md`, verifies Linux linking and Windows type-checking, then

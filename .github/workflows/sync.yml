@@ -1,6 +1,8 @@
 name: Sync clay-odin
 
 on:
+  schedule:
+    - cron: "0 6 * * 1"
   workflow_dispatch:
     inputs:
       ref:
@@ -28,7 +30,7 @@ jobs:
 
       - name: Fetch upstream clay-odin
         env:
-          UPSTREAM_REF: ${{ inputs.ref }}
+          UPSTREAM_REF: ${{ inputs.ref || 'main' }}
         run: |
           set -euo pipefail
           upstream="$RUNNER_TEMP/clay"
@@ -99,7 +101,7 @@ jobs:
         run: git status --short
 
       - name: Commit and push
-        if: ${{ !inputs.dry_run }}
+        if: ${{ inputs.dry_run != true }}
         run: |
           set -euo pipefail
           if [ -z "$(git status --porcelain)" ]; then
@@ -113,7 +115,7 @@ jobs:
           git push
 
       - name: Tag mirrored snapshot
-        if: ${{ !inputs.dry_run }}
+        if: ${{ inputs.dry_run != true }}
         run: |
           set -euo pipefail
           if git ls-remote --exit-code --tags origin "refs/tags/$MIRROR_TAG" >/dev/null 2>&1; then
